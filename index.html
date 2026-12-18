@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bohn Ag Consulting Fuel</title>
+  <meta name="description" content="Gas and diesel prices in the service area.">
+  <meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d0d0d" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="BAC Fuel">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="app.css">
+  <script src="version.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">Bohn Ag Consulting <span>Fuel</span></div>
+    <div class="seg big" id="fuel" role="group" aria-label="Fuel">
+      <button data-v="regular">Gas</button><button data-v="diesel">Diesel</button>
+    </div>
+    <div class="row">
+      <div class="seg" id="sort" role="group" aria-label="Sort by">
+        <button data-v="price">Cheapest</button><button data-v="near">Nearest</button>
+      </div>
+      <div id="updated"></div>
+    </div>
+  </header>
+  <main>
+    <div id="note" class="note" hidden></div>
+    <ul id="list"></ul>
+    <h2>Live check on GasBuddy</h2>
+    <div id="towns"></div>
+    <footer>Prices in ¢/L, as posted, from <a href="https://cardog.app/docs/fuel">Cardog</a>. Updated once a day. Check the pump before you drive far. <span id="ver"></span></footer>
+  </main>
+</body>
+</html>
