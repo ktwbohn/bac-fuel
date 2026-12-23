@@ -1,62 +1,10 @@
 const $ = id => document.getElementById(id);
 const store = { get: (k, d) => { try { return localStorage.getItem('bacfuel.' + k) || d; } catch { return d; } },
                 set: (k, v) => { try { localStorage.setItem('bacfuel.' + k, v); } catch { /* private mode */ } } };
-const state = { fuel: store.get('fuel', 'regular'), sort: store.get('sort', 'price'), here: null, stations: [], asOf: null, status: 'loading' };
-let config;
-
-// A Cardog station id is the geohash of where the station stands.
-function geohash(id) {
-  const alphabet = '0123456789bcdefghjkmnpqrstuvwxyz';
-  const lat = [-90, 90], lng = [-180, 180];
-  let even = true;
-  for (const ch of id) {
-    const n = alphabet.indexOf(ch);
-    if (n < 0) return null;
-    for (let bit = 4; bit >= 0; bit--) {
-      const r = even ? lng : lat, mid = (r[0] + r[1]) / 2;
-      r[(n >> bit) & 1 ? 0 : 1] = mid;
-      even = !even;
-    }
-  }
-  return { lat: (lat[0] + lat[1]) / 2, lng: (lng[0] + lng[1]) / 2 };
-}
-
-function km(a, b) {
-  const rad = Math.PI / 180;
-  const h = Math.sin((b.lat - a.lat) * rad / 2) ** 2 +
-    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin((b.lng - a.lng) * rad / 2) ** 2;
-  return 12742 * Math.asin(Math.sqrt(h));
-}
-
-// The API docs name the price fields but not how they nest, so find prices wherever they sit.
-function readPrices(node, path = [], out = []) {
-  if (!node || typeof node !== 'object') return out;
-  if (Number.isFinite(node.centsPerLitre)) {
-    const words = [node.fuel, ...path].filter(x => typeof x === 'string');
-    const named = ['regular', 'midgrade', 'premium', 'diesel', 'e85', 'propane'].find(f => words.includes(f));
-    out.push({ fuel: named || (node.fuelType === 'fuel-type:diesel' ? 'diesel' : null), cents: node.centsPerLitre,
-      payment: node.payment || (path.includes('cash') ? 'cash' : 'credit'), postedAt: node.postedAt });
-    return out;
-  }
-  for (const [k, v] of Object.entries(node)) readPrices(v, [...path, k], out);
-  return out;
-}
-
-function readStations(raw) {
-  const list = Array.isArray(raw) ? raw : Object.values(raw).find(Array.isArray) || raw.data?.stations || [];
-  return list.map(s => {
-    const a = s.address;
-    return { name: s.name || s.brand || 'Fuel station', pos: geohash(String(s.id || '')),
-      address: typeof a === 'string' ? a : a ? [a.street || a.line1, a.city || a.locality].filter(Boolean).join(', ') : '',
-      prices: readPrices(s.prices) };
-  });
-}
-
-function ago(when) {
-  const h = (Date.now() - new Date(when)) / 36e5;
-  if (!Number.isFinite(h)) return '';
-  return h < 1 ? 'just now' : h < 24 ? `${Math.floor(h)} h ago` : `${Math.floor(h / 24)} d ago`;
-}
+const state = { fuel: store.get('fuel', 'regular'), data: null, status: 'loading' };
+const NS = 'http://www.w3.org/2000/svg';
+const day = d => new Date(d + 'T12:00:00');
+const short = d => day(d).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' });
 
 function el(tag, text, cls) {
   const n = document.createElement(tag);
@@ -64,41 +12,87 @@ function el(tag, text, cls) {
   if (cls) n.className = cls;
   return n;
 }
+function svg(tag, attrs) {
+  const n = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  return n;
+}
+
+// Price about a week before the latest one (the last weekday on or before 7 days earlier).
+function weekAgo(points) {
+  const last = day(points.at(-1)[0]);
+  for (let i = points.length - 2; i >= 0; i--) if (last - day(points[i][0]) >= 7 * 864e5) return points[i];
+  return null;
+}
+
+// 60-day trend line; touching or hovering shows that day's price under the tile.
+function sparkline(points, caption, idle) {
+  const W = 300, H = 48, pad = 5;
+  const ys = points.map(p => p[1]), lo = Math.min(...ys), hi = Math.max(...ys);
+  const x = i => pad + (W - 2 * pad) * (points.length > 1 ? i / (points.length - 1) : 1);
+  const y = v => H - pad - (H - 2 * pad) * (hi > lo ? (v - lo) / (hi - lo) : 0.5);
+  const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'spark', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+  s.append(svg('polyline', { points: points.map((p, i) => `${x(i)},${y(p[1])}`).join(' '), class: 'line' }));
+  const end = svg('circle', { cx: x(points.length - 1), cy: y(ys.at(-1)), r: 4, class: 'end' });
+  const dot = svg('circle', { r: 4, class: 'hover', visibility: 'hidden' });
+  s.append(end, dot);
+  const show = e => {
+    const box = s.getBoundingClientRect();
+    const i = Math.round(Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * (points.length - 1));
+    dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(points[i][1])); dot.setAttribute('visibility', 'visible');
+    caption.textContent = `${short(points[i][0])}: ${points[i][1].toFixed(1)}`;
+  };
+  const hide = () => { dot.setAttribute('visibility', 'hidden'); caption.textContent = idle; };
+  s.addEventListener('pointermove', show);
+  s.addEventListener('pointerdown', show);
+  s.addEventListener('pointerleave', hide);
+  s.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') hide(); });
+  return s;
+}
 
 function render() {
-  for (const key of ['fuel', 'sort'])
-    for (const b of $(key).children) b.setAttribute('aria-pressed', b.dataset.v === state[key]);
+  for (const b of $('fuel').children) b.setAttribute('aria-pressed', b.dataset.v === state.fuel);
+  const cities = Object.entries(state.data?.fuels?.[state.fuel] || {}).filter(([, p]) => p.length)
+    .sort(([a], [b]) => a.localeCompare(b));
+  const low = Math.min(...cities.map(([, p]) => p.at(-1)[1]));
 
-  const from = state.here || config.center;
-  const rows = state.stations.map(s => {
-    const own = s.prices.filter(p => p.fuel === state.fuel);
-    // The card price is what most people pay; a cash-only price is labelled.
-    const p = own.find(x => x.payment !== 'cash') || own[0];
-    return p && { ...s, ...p, dist: s.pos ? km(from, s.pos) : Infinity };
-  }).filter(Boolean);
-  rows.sort(state.sort === 'near' ? (a, b) => a.dist - b.dist || a.cents - b.cents : (a, b) => a.cents - b.cents || a.dist - b.dist);
-  const best = Math.min(...rows.map(r => r.cents));
-
-  $('list').replaceChildren(...rows.map(r => {
-    const li = el('li'), a = el('a'), who = el('div', null, 'who'), price = el('div', null, 'price' + (r.cents === best ? ' best' : ''));
-    a.href = 'https://www.google.com/maps/dir/?api=1&destination=' +
-      encodeURIComponent(r.pos ? `${r.pos.lat.toFixed(5)},${r.pos.lng.toFixed(5)}` : `${r.name} ${r.address}`);
-    a.target = '_blank'; a.rel = 'noopener';
-    const dist = Number.isFinite(r.dist) ? `${r.dist.toFixed(r.dist < 10 ? 1 : 0)} km from ${state.here ? 'you' : config.center.name}` : '';
-    who.append(el('b', r.name), el('span', r.address), el('span', dist));
-    price.append(el('b', r.cents.toFixed(1)), el('span', [r.payment === 'cash' && 'cash', r.postedAt && ago(r.postedAt)].filter(Boolean).join(' · ')));
-    a.append(who, price); li.append(a);
-    return li;
+  $('cities').replaceChildren(...cities.map(([city, points]) => {
+    const [date, price] = points.at(-1);
+    const before = weekAgo(points);
+    const tile = el('section', null, 'tile');
+    const head = el('div', null, 'head');
+    head.append(el('h3', city));
+    if (price === low && cities.length > 1) head.append(el('span', 'Lowest', 'tag'));
+    const value = el('div', null, 'value');
+    value.append(el('b', price.toFixed(1)), el('span', '¢/L'));
+    if (before) {
+      const d = price - before[1];
+      const word = Math.abs(d) < 0.05 ? 'no change' : `${d > 0 ? '▲ up' : '▼ down'} ${Math.abs(d).toFixed(1)}`;
+      value.append(el('span', `${word} since ${short(before[0])}`, 'delta ' + (d >= 0.05 ? 'up' : d <= -0.05 ? 'down' : '')));
+    }
+    const idle = `Trend from ${short(points[0][0])} to ${short(date)}`;
+    const caption = el('div', idle, 'caption');
+    tile.append(head, value, sparkline(points, caption, idle), caption);
+    return tile;
   }));
 
-  const day = state.asOf && new Date(state.asOf.length === 10 ? state.asOf + 'T12:00:00' : state.asOf);
-  $('updated').textContent = day ? 'As of ' + day.toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }) : '';
-  const name = state.fuel === 'diesel' ? 'diesel' : 'gas';
+  // Table view: the last 10 days for every city.
+  const dates = [...new Set(cities.flatMap(([, p]) => p.map(q => q[0])))].sort().slice(-10).reverse();
+  const head = el('tr');
+  head.append(el('th', 'Day'), ...cities.map(([c]) => el('th', c)));
+  $('table').querySelector('table').replaceChildren(head, ...dates.map(d => {
+    const tr = el('tr');
+    tr.append(el('td', short(d)), ...cities.map(([, p]) => el('td', p.find(q => q[0] === d)?.[1].toFixed(1) ?? '–')));
+    return tr;
+  }));
+  $('table').hidden = !dates.length;
+
+  const latest = cities.length ? cities.map(([, p]) => p.at(-1)[0]).sort().at(-1) : null;
+  $('updated').textContent = latest ? 'As of ' + short(latest) : '';
   const note = state.status === 'loading' ? 'Loading prices…'
-    : state.status === 'missing' ? 'Daily prices are not connected yet. Use the GasBuddy buttons below for now.'
-    : state.status === 'error' ? 'Could not load prices. Use the GasBuddy buttons below, or try again when you have signal.'
-    : !rows.length ? `No ${name} prices posted in the last week within ${config.radiusKm} km of ${config.center.name}.`
-    : day && Date.now() - day > 3 * 864e5 ? 'These prices are more than 3 days old. The daily update may have stopped.' : '';
+    : state.status === 'error' ? 'Could not load prices. Try again when you have signal, or use the GasBuddy buttons below.'
+    : !cities.length ? 'No prices yet.'
+    : Date.now() - day(latest) > 5 * 864e5 ? 'These prices are more than 5 days old. The daily update may have stopped.' : '';
   $('note').textContent = note;
   $('note').hidden = !note;
 }
@@ -106,14 +100,9 @@ function render() {
 async function load() {
   try {
     const res = await fetch('prices.json');
-    if (res.status === 404) state.status = 'missing';
-    else if (!res.ok) throw new Error(res.status);
-    else {
-      const raw = await res.json();
-      state.stations = readStations(raw);
-      state.asOf = raw.asOf || raw.meta?.asOf || null;
-      state.status = 'ok';
-    }
+    if (!res.ok) throw new Error('prices.json: ' + res.status);
+    state.data = await res.json();
+    state.status = 'ok';
   } catch (err) {
     console.error(err);
     if (state.status !== 'ok') state.status = 'error';
@@ -121,14 +110,7 @@ async function load() {
   render();
 }
 
-function locate() {
-  navigator.geolocation?.getCurrentPosition(p => {
-    state.here = { lat: p.coords.latitude, lng: p.coords.longitude };
-    render();
-  }, () => {}, { maximumAge: 300000, timeout: 10000 });
-}
-
-config = await (await fetch('config.json')).json();
+const config = await (await fetch('config.json')).json();
 $('ver').textContent = 'v' + self.APP_VERSION;
 $('towns').append(...config.towns.map(t => {
   const a = el('a', t);
@@ -136,16 +118,14 @@ $('towns').append(...config.towns.map(t => {
   a.target = '_blank'; a.rel = 'noopener';
   return a;
 }));
-for (const key of ['fuel', 'sort']) $(key).addEventListener('click', e => {
+$('fuel').addEventListener('click', e => {
   const v = e.target.dataset.v;
   if (!v) return;
-  state[key] = v;
-  store.set(key, v);
-  if (v === 'near') locate();
+  state.fuel = v;
+  store.set('fuel', v);
   render();
 });
 render();
 load();
-if (state.sort === 'near') locate();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 navigator.serviceWorker?.register('sw.js');

@@ -1,5 +1,4 @@
 {
-  "center": { "name": "Yorkton", "lat": 51.2139, "lng": -102.4628 },
-  "radiusKm": 100,
+  "nrcanLocations": [12, 13, 14],
   "towns": ["Yorkton", "Melville", "Canora", "Kamsack", "Esterhazy", "Foam Lake"]
 }

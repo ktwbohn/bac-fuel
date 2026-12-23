@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Bohn Ag Consulting Fuel</title>
-  <meta name="description" content="Gas and diesel prices in the service area.">
+  <meta name="description" content="Saskatchewan gas and diesel prices.">
   <meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0d0d0d" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -23,19 +23,15 @@
     <div class="seg big" id="fuel" role="group" aria-label="Fuel">
       <button data-v="regular">Gas</button><button data-v="diesel">Diesel</button>
     </div>
-    <div class="row">
-      <div class="seg" id="sort" role="group" aria-label="Sort by">
-        <button data-v="price">Cheapest</button><button data-v="near">Nearest</button>
-      </div>
-      <div id="updated"></div>
-    </div>
   </header>
   <main>
+    <div class="row"><h2>Saskatchewan city averages</h2><div id="updated"></div></div>
     <div id="note" class="note" hidden></div>
-    <ul id="list"></ul>
-    <h2>Live check on GasBuddy</h2>
+    <div id="cities"></div>
+    <details id="table"><summary>Last 10 days</summary><div class="scroll"><table></table></div></details>
+    <h2>Live station prices on GasBuddy</h2>
     <div id="towns"></div>
-    <footer>Prices in ¢/L, as posted, from <a href="https://cardog.app/docs/fuel">Cardog</a>. Updated once a day. Check the pump before you drive far. <span id="ver"></span></footer>
+    <footer>Daily average pump prices in ¢/L, taxes included, from <a href="https://www2.nrcan.gc.ca/eneene/sources/pripri/prices_bycity_e.cfm">Natural Resources Canada</a>. Weekdays only. Towns near you often run a few cents off these. <span id="ver"></span></footer>
   </main>
 </body>
 </html>

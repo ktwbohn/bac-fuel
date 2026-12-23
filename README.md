@@ -1,10 +1,9 @@
 # BAC Fuel
 
-Phone web page with gas and diesel prices in the Bohn Ag Consulting service area.
+Phone web page with Saskatchewan gas and diesel prices for Bohn Ag Consulting.
 
-- `config.json`: centre point, radius (100 km at most) and the GasBuddy town buttons.
-- `.github/workflows/update.yml`: gets prices from Cardog each morning and publishes the site to GitHub Pages.
-- Needs a repository secret called `CARDOG_API_KEY` (free Cardog plan: 50 requests a month; this uses about 31).
+- Prices: Natural Resources Canada daily average retail prices, taxes included, for the cities in `config.json` (`nrcanLocations`: 12 Regina, 13 Saskatoon, 14 Prince Albert). Weekdays only. No key needed.
+- `scripts/fetch_prices.py` writes `prices.json` (standard library Python only).
+- `.github/workflows/update.yml` runs it twice each weekday, saves the prices in the repo and publishes the site to GitHub Pages.
+- The GasBuddy buttons (`towns` in `config.json`) open live station prices for each town.
 - Run locally with `Start BAC Fuel.cmd` (http://localhost:8767).
-
-GitHub pauses scheduled runs in a public repository after 60 days without activity. It can be turned back on from the Actions tab.

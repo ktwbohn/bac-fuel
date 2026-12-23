@@ -1,7 +1,7 @@
 // Network first, saved copy when there is no signal (including the last prices seen).
 importScripts('version.js');
 const VERSION = 'bacfuel-' + self.APP_VERSION;
-const SHELL = ['./', 'index.html', 'version.js', 'app.css', 'app.js', 'config.json', 'manifest.webmanifest',
+const SHELL = ['./', 'index.html', 'version.js', 'app.css', 'app.js', 'config.json', 'prices.json', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

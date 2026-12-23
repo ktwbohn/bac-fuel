@@ -1,14 +1,15 @@
-# Gets prices once a day and publishes the site. Uses 1 of Cardog's 50 free monthly credits per price update.
-# The key is the repository secret CARDOG_API_KEY, so it never appears on the site.
+# Gets Natural Resources Canada's daily average prices and publishes the site. No key needed.
+# Saving prices.json in the repo also keeps GitHub from pausing the schedule after 60 quiet days.
 name: Update prices and publish
 on:
   schedule:
-    - cron: '17 12 * * *' # 6:17 am Saskatchewan time
+    - cron: '23 15 * * 1-5' # 9:23 am Saskatchewan time
+    - cron: '23 22 * * 1-5' # 4:23 pm, in case the morning numbers were late
   workflow_dispatch:
   push:
     branches: [main]
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 concurrency:
@@ -21,24 +22,19 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - name: Keep the prices already on the site
-        run: |
-          url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/prices.json"
-          if curl -fsS --retry 2 "$url" -o old.json && jq -e . old.json >/dev/null; then mv old.json prices.json; fi
-          rm -f old.json
-      - name: Get today's prices
+      - name: Get prices
         id: prices
-        if: github.event_name != 'push'
         continue-on-error: true
-        env:
-          CARDOG_API_KEY: ${{ secrets.CARDOG_API_KEY }}
+        run: python3 scripts/fetch_prices.py
+      - name: Save new prices in the repo
+        if: steps.prices.outcome == 'success'
         run: |
-          [ -n "$CARDOG_API_KEY" ] || { echo "::error::The CARDOG_API_KEY secret is not set"; exit 1; }
-          query=$(jq -r '"lat=\(.center.lat)&lng=\(.center.lng)&radius_km=\(.radiusKm)&limit=100"' config.json)
-          curl -sS --fail-with-body "https://api.cardog.app/v2/fuel/stations?$query" \
-            -H "x-api-key: $CARDOG_API_KEY" -H "Cardog-Version: 2026-12-14" -o new.json || { cat new.json; exit 1; }
-          jq -e '[.. | objects | select(has("centsPerLitre"))] | length > 0' new.json || { echo "::error::No prices in the reply"; exit 1; }
-          mv new.json prices.json
+          git add prices.json
+          if git diff --cached --quiet; then echo "No new prices"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Prices for $(date -u +%F)"
+          git push
       - name: Collect the site files
         run: |
           mkdir _site
