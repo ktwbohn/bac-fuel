@@ -111,6 +111,12 @@ def main():
         result['fuels'][fuel] = {city: sorted(points)[-60:] for city, points in merged.items()}
         if not any(result['fuels'][fuel].values()):
             raise ValueError(f'No {fuel} prices in the NRCan reply')
+    try:  # Same prices as last time: leave the file alone, so nothing new is committed.
+        if json.loads((ROOT / 'prices.json').read_text(encoding='utf-8'))['fuels'] == result['fuels']:
+            print('Prices unchanged')
+            return
+    except (OSError, ValueError, KeyError):
+        pass
     (ROOT / 'prices.json').write_text(json.dumps(result, separators=(',', ':')) + '\n', encoding='utf-8')
     for fuel, cities in result['fuels'].items():
         print(fuel, {c: p[-1] if p else None for c, p in cities.items()})
